@@ -1,0 +1,36 @@
+
+version: "3.9"
+
+services:
+  redpanda:
+    image: redpandadata/redpanda:v24.1.10
+    command:
+      - redpanda start
+      - --overprovisioned
+      - --smp=1
+      - --memory=1G
+      - --reserve-memory=0M
+      - --node-id=0
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092,OUTSIDE://localhost:19092
+    ports:
+      - "19092:19092"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "rpk cluster info --brokers=redpanda:9092 || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  eventservice:
+    build:
+      context: ./src/EventService
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Kafka__BootstrapServers=redpanda:9092
+      - Kafka__Topic=user-events
+      - Kafka__GroupId=event-service-consumer
+    ports:
+      - "8080:8080"
+    depends_on:
+      redpanda:
+        condition: service_healthy
